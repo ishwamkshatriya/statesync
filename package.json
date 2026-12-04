@@ -1,0 +1,28 @@
+{
+  "name": "statesync",
+  "version": "1.0.0",
+  "description": "StateSync Web (SNH-WD-01): notes app whose working state follows you across devices - offline-first with visible conflict resolution",
+  "main": "server/index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node test/sync.test.mjs",
+    "test:browser": "node test/browser.test.mjs"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "puppeteer-core": "^26.0.0"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "eslint": "^10.16.0",
+    "lighthouse": "^13.7.0",
+    "playwright": "^1.65.2",
+    "qrcode-generator": "^2.0.4"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

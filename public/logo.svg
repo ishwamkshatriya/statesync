@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b85ff"/>
+      <stop offset=".55" stop-color="#5b54f5"/>
+      <stop offset="1" stop-color="#ff5d7e"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5d7e"/>
+      <stop offset="1" stop-color="#8b85ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="#0b0d18"/>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="none" stroke="url(#g)" stroke-width="3" opacity=".55"/>
+  <!-- two chasing arcs: the sync orbit -->
+  <path d="M64 26a38 38 0 0 1 33.6 20.5" fill="none" stroke="url(#g)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M64 102a38 38 0 0 1-33.6-20.5" fill="none" stroke="url(#g2)" stroke-width="10" stroke-linecap="round"/>
+  <!-- arrowheads -->
+  <path d="M101 34l1.5 16.5L87 43z" fill="url(#g)"/>
+  <path d="M27 94l-1.5-16.5L41 85z" fill="url(#g2)"/>
+  <!-- core spark -->
+  <circle cx="64" cy="64" r="13" fill="url(#g)"/>
+  <circle cx="64" cy="64" r="5.5" fill="#0b0d18"/>
+</svg>

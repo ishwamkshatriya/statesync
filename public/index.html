@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="StateSync - notes that follow you. Live cross-device sync, offline support, conflict resolution, and PIN-locked private notes.">
+<title>StateSync - notes that follow you</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="grain" aria-hidden="true"></div>
+<div id="app">
+
+  <!-- Auth screen -->
+  <main id="auth-screen" class="auth hidden">
+    <div class="auth-card">
+      <div class="auth-ghost" aria-hidden="true">SYNC</div>
+      <h1 class="brand"><img src="logo.svg" alt="StateSync logo" class="brand-mark">StateSync</h1>
+      <p class="tagline">Your notes, your open tab, your scroll position - on every device.</p>
+      <input id="auth-email" type="email" placeholder="Email" autocomplete="email">
+      <input id="auth-password" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+      <div class="auth-actions">
+        <button id="btn-login" class="primary">Log in</button>
+        <button id="btn-register">Create account</button>
+      </div>
+      <div id="mfa-row" class="hidden">
+        <input id="mfa-input" inputmode="numeric" placeholder="Authenticator or backup code" autocomplete="one-time-code">
+        <button id="btn-mfa" class="primary">Verify code</button>
+      </div>
+      <p id="auth-error" class="error"></p>
+      <div class="divider"><span>or</span></div>
+      <div id="phone-row">
+        <input id="phone-input" type="tel" placeholder="Phone with country code (+91...)" autocomplete="tel">
+        <input id="otp-input" class="hidden" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code">
+        <div class="auth-actions">
+          <button id="btn-send-code">Send code</button>
+          <button id="btn-verify-otp" class="primary hidden">Verify phone</button>
+        </div>
+        <p id="otp-hint" class="hint hidden"></p>
+      </div>
+      <div id="oauth-row" class="hidden">
+        <div class="divider"><span>or</span></div>
+        <div id="google-btn" class="oauth-btn hidden"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Main workspace -->
+  <section id="workspace" class="workspace hidden">
+    <aside class="sidebar" aria-label="Folders and notes">
+      <h1 class="sr-only">StateSync workspace</h1>
+      <header class="side-header">
+        <span class="logo"><img src="logo.svg" alt="" class="brand-mark small">StateSync</span>
+        <span id="conn-badge" class="badge online">online</span>
+      </header>
+
+      <div class="side-section">
+        <div class="side-title">
+          <span>Folders</span>
+          <button id="btn-new-folder" title="New folder">＋</button>
+        </div>
+        <ul id="folder-list" class="folder-list"></ul>
+      </div>
+
+      <div class="side-section grow">
+        <div class="side-title">
+          <span>Notes</span>
+          <button id="btn-new-note" title="New note">＋</button>
+        </div>
+        <ul id="note-list" class="note-list"></ul>
+      </div>
+
+      <footer class="side-footer">
+        <button id="btn-theme" title="Toggle theme">🌓</button>
+        <span id="sync-status" class="sync-status">synced</span>
+        <button id="btn-2fa" title="Two-factor authentication">🛡</button>
+        <button id="btn-lock-now" title="Lock private notes" class="hidden">🔒</button>
+        <button id="btn-logout" title="Log out">⏻</button>
+      </footer>
+    </aside>
+
+    <main class="editor-pane">
+      <h1 class="sr-only">Note editor</h1>
+      <button id="btn-back" class="btn-back">&larr; Notes</button>
+      <div id="empty-state" class="empty-state">
+        <div class="empty-ghost" aria-hidden="true">STATESYNC</div>
+        <p>Select a note or create one.<br>Open the same account on another device - everything follows.</p>
+      </div>
+      <div id="locked-panel" class="locked-panel hidden">
+        <div class="locked-card">
+          <img src="logo.svg" alt="" class="brand-mark">
+          <h2>This note is private</h2>
+          <p>Enter your PIN to unlock it on this device.</p>
+          <button id="btn-unlock" class="primary">Unlock</button>
+        </div>
+      </div>
+      <div id="editor" class="editor hidden">
+        <div id="conflict-banner" class="conflict-banner hidden">
+          <span>⚠ Changed on another device while you edited.</span>
+          <button id="btn-conflict-view">Resolve</button>
+        </div>
+        <input id="note-title" class="note-title" placeholder="Note title" spellcheck="false">
+        <div id="note-meta" class="note-meta"></div>
+        <textarea id="note-content" placeholder="Start typing - it saves and syncs as you go…"></textarea>
+      </div>
+    </main>
+  </section>
+
+  <!-- 2FA modal -->
+  <div id="tfa-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Two-factor authentication</h2>
+      <div id="tfa-step-setup" class="hidden">
+        <p class="modal-sub">Scan with an authenticator app, or enter the secret manually.</p>
+        <div id="tfa-qr" class="tfa-qr"></div>
+        <p id="tfa-secret" class="tfa-secret"></p>
+        <input id="tfa-code" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code">
+        <p id="tfa-error" class="error"></p>
+        <div class="auth-actions">
+          <button id="tfa-enable" class="primary">Enable 2FA</button>
+          <button id="tfa-cancel">Cancel</button>
+        </div>
+      </div>
+      <div id="tfa-step-backup" class="hidden">
+        <p class="modal-sub">Save these one-time backup codes somewhere safe. They are shown once.</p>
+        <pre id="tfa-backups" class="tfa-backups"></pre>
+        <div class="auth-actions"><button id="tfa-done" class="primary">Done</button></div>
+      </div>
+      <div id="tfa-step-disable" class="hidden">
+        <p class="modal-sub">2FA is on. Enter an authenticator code to turn it off.</p>
+        <input id="tfa-disable-code" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code">
+        <p id="tfa-disable-error" class="error"></p>
+        <div class="auth-actions">
+          <button id="tfa-disable">Turn off 2FA</button>
+          <button id="tfa-cancel2">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN modal: setup (new PIN) or unlock -->
+  <div id="pin-modal" class="modal hidden">
+    <div class="modal-card pin-card">
+      <h2 id="pin-title">Set a PIN</h2>
+      <p class="modal-sub" id="pin-sub">This PIN locks your private notes on every device. If you forget it, the notes cannot be recovered.</p>
+      <input id="pin-input" type="password" inputmode="numeric" placeholder="PIN (4+ digits)" autocomplete="off">
+      <input id="pin-input2" type="password" inputmode="numeric" placeholder="Confirm PIN" autocomplete="off" class="hidden">
+      <p id="pin-error" class="error"></p>
+      <div class="auth-actions">
+        <button id="pin-submit" class="primary">Continue</button>
+        <button id="pin-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Conflict modal -->
+  <div id="conflict-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Conflicting edits</h2>
+      <p class="modal-sub">This note changed on another device. Pick which version to keep.</p>
+      <div class="conflict-cols">
+        <div class="conflict-col">
+          <h3>Your version (this device)</h3>
+          <pre id="conflict-mine"></pre>
+          <button id="btn-keep-mine" class="primary">Keep mine</button>
+        </div>
+        <div class="conflict-col">
+          <h3>Their version (synced)</h3>
+          <pre id="conflict-theirs"></pre>
+          <button id="btn-keep-theirs">Keep theirs</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
