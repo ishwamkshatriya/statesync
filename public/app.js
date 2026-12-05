@@ -572,7 +572,9 @@ function renderHome() {
 function showHome() {
   els.workspace.classList.add('hidden');
   els.home.classList.remove('hidden');
+  els.lanes.style.transform = '';
   renderHome();
+  stage.focus({ preventScroll: true });
 }
 
 function openWorkspace(folderId, noteId) {
@@ -584,12 +586,23 @@ function openWorkspace(folderId, noteId) {
   renderFolders(); renderNotes(); renderEditor(); renderConflictBanner();
 }
 
-// Gentle pointer parallax: the lanes drift slightly toward/away from the pointer.
+// Pointer drift slides the strip through its full width; when everything fits
+// it just leans a little. Touch, trackpad, wheel and arrow keys scroll natively.
+const stage = els.home.querySelector('.home-stage');
+let driftPauseUntil = 0;
 els.home.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch') return;
-  const x = e.clientX / window.innerWidth - 0.5;
-  els.lanes.style.transform = `translateX(${(-x * 56).toFixed(1)}px)`;
+  if (e.pointerType === 'touch' || Date.now() < driftPauseUntil) return;
+  const x = e.clientX / window.innerWidth; // 0..1 left..right
+  const max = stage.scrollWidth - stage.clientWidth;
+  if (max > 0) stage.scrollLeft = x * max;
+  else els.lanes.style.transform = `translateX(${((0.5 - x) * 56).toFixed(1)}px)`;
 });
+stage.addEventListener('scroll', () => { driftPauseUntil = Date.now() + 1200; }, { passive: true });
+els.home.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') stage.scrollBy({ left: 260, behavior: 'smooth' });
+  if (e.key === 'ArrowLeft') stage.scrollBy({ left: -260, behavior: 'smooth' });
+});
+els.home.tabIndex = -1; // arrow keys work without clicking first
 $('#btn-open-all').onclick = () => openWorkspace(null);
 $('#btn-home').onclick = () => showHome();
 $('#btn-home-logout').onclick = async () => { await sync.logout(); location.reload(); };
