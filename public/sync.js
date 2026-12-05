@@ -27,8 +27,8 @@ export const sync = {
     this.token = token;
     await idb.put('kv', { key: 'session', value: { token, email } });
   },
-  async logout() {
-    try { await this.api('POST', '/api/logout'); } catch (_) { /* offline is fine */ }
+  async logout(skipServer = false) {
+    if (!skipServer) { try { await this.api('POST', '/api/logout'); } catch (_) { /* offline is fine */ } }
     this.token = null;
     if (this.es) { this.es.close(); this.es = null; }
     await idb.del('kv', 'session');

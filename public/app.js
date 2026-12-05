@@ -489,10 +489,20 @@ $('#btn-theme').onclick = async () => {
 };
 
 // ---------- status / sync wiring ----------
+// A 401 means the saved token is no longer valid. Clear it ONCE (otherwise the
+// reload restores the same bad token and loops), then show the login screen.
+let expiredHandled = false;
+async function handleExpiredSession() {
+  if (expiredHandled) return;
+  expiredHandled = true;
+  try { await sync.logout(true); } catch (_) { /* clear what we can */ }
+  window.sessionStorage.setItem('ss-expired', '1');
+  location.reload();
+}
 sync.on('change', () => refreshData());
 sync.on('conflict', () => renderConflictBanner());
 sync.on('status', ({ online, syncing, pending, authExpired }) => {
-  if (authExpired) { alert('Session expired - please log in again.'); location.reload(); return; }
+  if (authExpired) { handleExpiredSession(); return; }
   if (online !== undefined) {
     for (const b of [els.connBadge, els.homeConn]) {
       b.textContent = online ? 'online' : 'offline';
@@ -635,5 +645,11 @@ async function enterWorkspace() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const ok = await sync.restoreSession();
   if (ok) enterWorkspace();
-  else els.auth.classList.remove('hidden');
+  else {
+    els.auth.classList.remove('hidden');
+    if (window.sessionStorage.getItem('ss-expired')) {
+      window.sessionStorage.removeItem('ss-expired');
+      els.authError.textContent = 'Your session expired. Please log in again.';
+    }
+  }
 })();
