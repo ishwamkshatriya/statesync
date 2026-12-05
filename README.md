@@ -123,3 +123,12 @@ Known limits: single-node server with embedded SQLite (no multi-instance scaling
 3. Build command: `npm install`. Start command: `npm start`.
 4. Environment variables: `NODE_ENV=production` (keeps demo phone OTP off), optionally `GOOGLE_CLIENT_ID`.
 5. Free-tier limits: the app sleeps after 15 minutes idle (first visit after sleep shows a ~1 minute loading page) and the SQLite data resets on restart/redeploy. Fine for demo day; mention it if a judge asks.
+
+### Optional: keep data across restarts (GitHub snapshot)
+Free hosts wipe the disk. Set two environment variables and the server saves its SQLite
+file to a **private** GitHub repo (about 10 seconds after any change and on shutdown) and
+restores it on boot:
+- `GH_BACKUP_REPO` = `owner/private-repo`
+- `GH_BACKUP_TOKEN` = a fine-grained token limited to that repo, Contents read and write
+`npm start` runs `server/boot.js`, which restores first and then starts the server. Without
+the variables nothing changes. A hard crash can lose the last ~10 seconds of writes.

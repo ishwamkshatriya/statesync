@@ -7,8 +7,9 @@
     "test": "test"
   },
   "scripts": {
-    "start": "node server/index.js",
+    "start": "node server/boot.js",
     "test": "node test/sync.test.mjs",
+    "test:backup": "node test/backup.test.mjs",
     "test:browser": "node test/browser.test.mjs"
   },
   "dependencies": {

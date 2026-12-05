@@ -211,7 +211,14 @@ app.get('/api/events', auth, (req, res) => {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
-if (require.main === module) {
-  app.listen(PORT, () => console.log(`StateSync listening on http://localhost:${PORT}`));
+function start() {
+  const backup = require('./backup').start(db); // no-op unless GH_BACKUP_* env vars are set
+  const server = app.listen(PORT, () => console.log(`StateSync listening on http://localhost:${PORT}`));
+  // Hosts send SIGTERM before a restart, redeploy or idle spin-down: save one last snapshot.
+  process.on('SIGTERM', async () => {
+    const t = setTimeout(() => process.exit(0), 20000);
+    try { await backup.flush(); } finally { clearTimeout(t); server.close(); process.exit(0); }
+  });
 }
-module.exports = { app, db };
+if (require.main === module) start();
+module.exports = { app, db, start };
