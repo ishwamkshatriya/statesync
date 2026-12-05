@@ -74,10 +74,16 @@ function migrateUsers(db) {
   add('backup_hashes', 'TEXT');
 }
 
+function migrateFolders(db) {
+  const cols = db.prepare('PRAGMA table_info(folders)').all().map((c) => c.name);
+  if (!cols.includes('icon')) db.exec('ALTER TABLE folders ADD COLUMN icon TEXT');
+}
+
 function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
   migrateUsers(db);
+  migrateFolders(db);
 
   // Bump the per-user change counter. Every mutation tags its row with the
   // new value so clients can pull "everything with seq > my cursor".

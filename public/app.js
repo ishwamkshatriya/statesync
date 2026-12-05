@@ -2,6 +2,7 @@
 // Working state (open note, selected folder, scroll position, theme) syncs
 // through the same outbox/pull pipeline, so a second device resumes exactly
 // where this one left off.
+import { CATEGORY_ICONS, autoIcon, folderIcon, tile, line, hydrateIcons } from './icons.js';
 import { sync } from './sync.js';
 import { idb } from './idb.js';
 import { derivePinKey, verifierFor, newSalt, encryptPayload, decryptPayload, ITERATIONS } from './crypto.js';
@@ -170,10 +171,15 @@ els.password.addEventListener('keydown', (e) => { if (e.key === 'Enter') doAuth(
 $('#btn-logout').onclick = async () => { await sync.logout(); location.reload(); };
 
 // ---------- rendering ----------
+let binNotes = [];
+let binFolders = [];
 async function refreshData() {
   const [ns, fs] = await Promise.all([idb.all('notes'), idb.all('folders')]);
   notes = new Map(ns.filter((n) => !n.deleted).map((n) => [n.id, n]));
   folders = new Map(fs.filter((f) => !f.deleted).map((f) => [f.id, f]));
+  // Bin = soft-deleted rows that still carry content. 'Delete forever' blanks the content, so the row drops out of the bin.
+  binNotes = ns.filter((n) => n.deleted && (n.title || n.content));
+  binFolders = fs.filter((f) => f.deleted && f.name);
   if (pinKey) {
     for (const n of notes.values()) {
       if (n.private && (!plain.has(n.id) || plain.get(n.id).v !== n.version)) {
@@ -197,18 +203,20 @@ const displayContent = (n) => (n.private ? (plain.get(n.id)?.c ?? '') : n.conten
 function renderFolders() {
   els.folderList.innerHTML = '';
   const all = document.createElement('li');
-  all.textContent = '📄 All notes';
-  all.className = current.folderId === null ? 'active' : '';
+  all.className = 'side-item-ico';
+  all.append(tile('note', 22), 'All notes');
+  all.className += current.folderId === null ? ' active' : '';
   all.onclick = () => selectFolder(null);
   els.folderList.appendChild(all);
   for (const f of [...folders.values()].sort((a, b) => a.name.localeCompare(b.name))) {
     const li = document.createElement('li');
     li.className = f.id === current.folderId ? 'active' : '';
     const name = document.createElement('span');
-    name.textContent = '📁 ' + f.name;
+    name.className = 'side-item-ico';
+    name.append(tile(folderIcon(f), 22), f.name);
     const del = document.createElement('button');
     del.className = 'item-del';
-    del.textContent = '×';
+    del.appendChild(line('x', 16));
     del.title = 'Delete folder';
     del.onclick = (e) => { e.stopPropagation(); deleteFolder(f.id); };
     li.append(name, del);
@@ -233,17 +241,17 @@ function renderNotes() {
     right.textContent = fmtTime(n.updated_at);
     const pin = document.createElement('button');
     pin.className = 'item-del item-pin' + (n.pinned ? ' pinned' : '');
-    pin.textContent = '📌';
+    pin.appendChild(line('pin', 16));
     pin.title = n.pinned ? 'Unpin' : 'Pin to top';
     pin.onclick = (e) => { e.stopPropagation(); togglePin(n); };
     const lock = document.createElement('button');
     lock.className = 'item-del item-lock' + (n.private ? ' is-private' : '');
-    lock.textContent = n.private ? '🔒' : '🔓';
+    lock.appendChild(line(n.private ? 'lock' : 'unlock', 16));
     lock.title = n.private ? 'Remove privacy' : 'Make private (PIN)';
     lock.onclick = (e) => { e.stopPropagation(); togglePrivate(n); };
     const del = document.createElement('button');
     del.className = 'item-del';
-    del.textContent = '×';
+    del.appendChild(line('x', 16));
     del.title = 'Delete note';
     del.onclick = (e) => { e.stopPropagation(); deleteNote(n.id); };
     li.append(left, right, pin, lock, del);
@@ -434,12 +442,14 @@ $('#btn-lock-now').onclick = () => {
 
 // In-app dialogs: native prompt/confirm/alert are silently blocked in sandboxed
 // previews (e.g. VS Code), which made buttons look dead.
-function ask(message, { input = false, cancel = true, okText = 'OK' } = {}) {
+function ask(message, { input = false, cancel = true, okText = 'OK', title = '' } = {}) {
   return new Promise((resolve) => {
     const m = document.getElementById('ask-modal');
     const inp = document.getElementById('ask-input');
     const ok = document.getElementById('ask-ok');
     const no = document.getElementById('ask-cancel');
+    const t = document.getElementById('ask-title');
+    t.textContent = title; t.classList.toggle('hidden', !title);
     document.getElementById('ask-msg').textContent = message;
     inp.value = '';
     inp.classList.toggle('hidden', !input);
@@ -460,15 +470,60 @@ function ask(message, { input = false, cancel = true, okText = 'OK' } = {}) {
     };
   });
 }
-const askText = (m) => ask(m, { input: true });
 const askConfirm = (m) => ask(m);
 const askNotice = (m) => ask(m, { cancel: false });
+// Category dialog: name + icon grid. The icon follows the name (keyword map)
+// until the user taps one; then their pick sticks. Returns {name, icon} or null.
+function categoryDialog({ title, name = '', icon = null }) {
+  return new Promise((resolve) => {
+    const m = $('#cat-modal'); const inp = $('#cat-name'); const grid = $('#cat-grid');
+    $('#cat-title').textContent = title;
+    inp.value = name;
+    let chosen = icon; // null = automatic
+    const shown = () => chosen || autoIcon(inp.value);
+    const paint = () => {
+      grid.textContent = '';
+      for (const key of CATEGORY_ICONS) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.title = key; b.className = key === shown() ? 'sel' : '';
+        b.appendChild(tile(key, 38));
+        b.onclick = () => { chosen = key; paint(); };
+        grid.appendChild(b);
+      }
+    };
+    paint();
+    m.classList.remove('hidden');
+    inp.focus();
+    const done = (v) => { m.classList.add('hidden'); $('#cat-ok').onclick = $('#cat-cancel').onclick = inp.onkeydown = inp.oninput = null; resolve(v); };
+    inp.oninput = () => { if (!chosen) paint(); };
+    $('#cat-ok').onclick = () => { const n = inp.value.trim(); if (n) done({ name: n, icon: chosen }); else inp.focus(); };
+    $('#cat-cancel').onclick = () => done(null);
+    inp.onkeydown = (e) => { if (e.key === 'Enter') $('#cat-ok').onclick(); if (e.key === 'Escape') done(null); };
+  });
+}
+
+// 3D hover: tilt toward the pointer; CSS reads --rx/--ry/--mx/--my.
+function attachTilt(el) {
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width; const py = (e.clientY - r.top) / r.height;
+    el.style.setProperty('--ry', ((px - 0.5) * 14).toFixed(2) + 'deg');
+    el.style.setProperty('--rx', ((0.5 - py) * 12).toFixed(2) + 'deg');
+    el.style.setProperty('--mx', (px * 100).toFixed(0) + '%');
+    el.style.setProperty('--my', (py * 100).toFixed(0) + '%');
+  });
+  el.addEventListener('pointerleave', () => {
+    el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg');
+  });
+}
+
 // ---------- create / delete ----------
 $('#btn-new-folder').onclick = async () => {
-  const name = await askText('Folder name:');
-  if (!name) return;
+  const r = await categoryDialog({ title: 'New folder' });
+  if (!r) return;
   const id = crypto.randomUUID();
-  await sync.localChange('folder', id, { name, updated_at: Date.now() });
+  await sync.localChange('folder', id, { name: r.name, icon: r.icon, updated_at: Date.now() });
   selectFolder(id);
 };
 $('#btn-new-note').onclick = async () => {
@@ -479,7 +534,7 @@ $('#btn-new-note').onclick = async () => {
 };
 async function deleteFolder(id) {
   if (!(await askConfirm('Delete this folder? Notes inside move to All notes.'))) return;
-  await sync.localChange('folder', id, {}, true);
+  await sync.localChange('folder', id, { ...folders.get(id) }, true);
   for (const n of notes.values()) {
     if (n.folder_id === id) await sync.localChange('note', n.id, { ...n, folder_id: null });
   }
@@ -488,10 +543,65 @@ async function deleteFolder(id) {
 }
 async function deleteNote(id) {
   if (!(await askConfirm('Delete this note?'))) return;
-  await sync.localChange('note', id, {}, true);
+  await sync.localChange('note', id, { ...notes.get(id) }, true);
   if (current.noteId === id) { current.noteId = null; queueState('openNoteId', null); }
   refreshData();
 }
+
+// ---------- recycle bin ----------
+const binModal = $('#bin-modal');
+const binList = $('#bin-list');
+const binLabel = (n) => (n.private ? 'Private note' : (n.title || 'Untitled'));
+function renderBin() {
+  binList.textContent = '';
+  const rows = [
+    ...binFolders.map((f) => ({ kind: 'folder', row: f, label: f.name, ico: folderIcon(f) })),
+    ...binNotes.map((n) => ({ kind: 'note', row: n, label: binLabel(n), ico: n.private ? 'lock' : 'note' })),
+  ];
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'bin-empty'; li.textContent = 'The bin is empty.';
+    binList.appendChild(li);
+  }
+  for (const { kind, row, label, ico } of rows) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'bin-name side-item-ico'; name.append(tile(ico, 24), label);
+    const restore = document.createElement('button');
+    restore.textContent = 'Restore';
+    restore.onclick = async () => { await restoreItem(kind, row); };
+    const gone = document.createElement('button');
+    gone.textContent = 'Delete forever';
+    gone.onclick = async () => {
+      if (await askConfirm('Delete this for good? This cannot be undone.')) { await purgeItem(kind, row); }
+    };
+    li.append(name, restore, gone);
+    binList.appendChild(li);
+  }
+  $('#bin-empty').disabled = !rows.length;
+}
+async function restoreItem(kind, row) {
+  if (kind === 'folder') await sync.localChange('folder', row.id, { ...row }, false);
+  else {
+    const folderId = row.folder_id && folders.has(row.folder_id) ? row.folder_id : null;
+    await sync.localChange('note', row.id, { ...row, folder_id: folderId }, false);
+  }
+  await refreshData(); renderBin();
+}
+async function purgeItem(kind, row) {
+  if (kind === 'folder') await sync.localChange('folder', row.id, { name: '' }, true);
+  else await sync.localChange('note', row.id, { title: '', content: '', folder_id: null, private: 0, pinned: 0 }, true);
+  await refreshData(); renderBin();
+}
+async function openBin() { await refreshData(); renderBin(); binModal.classList.remove('hidden'); }
+$('#btn-bin').onclick = openBin;
+$('#btn-home-bin').onclick = openBin;
+$('#bin-close').onclick = () => binModal.classList.add('hidden');
+$('#bin-empty').onclick = async () => {
+  if (!(await askConfirm('Permanently delete everything in the bin?'))) return;
+  for (const f of binFolders) await purgeItem('folder', f);
+  for (const n of binNotes) await purgeItem('note', n);
+};
 
 // ---------- conflict modal ----------
 $('#btn-conflict-view').onclick = () => {
@@ -557,9 +667,7 @@ sync.on('status', ({ online, syncing, pending, authExpired }) => {
 // Folders act as categories: Private on the left, Main front and center,
 // URLs on the right, then any categories the user adds.
 const LANE_ORDER = { private: 0, main: 1, urls: 2 };
-const LANE_GLYPH = { private: '🔒', main: '📝', urls: '🔗' };
 const laneRank = (f) => LANE_ORDER[f.name.trim().toLowerCase()] ?? 10;
-const laneGlyph = (f) => LANE_GLYPH[f.name.trim().toLowerCase()] ?? '📁';
 
 async function seedDefaultFolders() {
   if (folders.size > 0 || notes.size > 0) return;
@@ -579,7 +687,7 @@ function renderHome() {
     const inLane = [...notes.values()].filter((n) => n.folder_id === f.id)
       .sort((a, b) => b.updated_at - a.updated_at);
     const glyph = document.createElement('div');
-    glyph.className = 'lane-glyph'; glyph.textContent = laneGlyph(f);
+    glyph.className = 'lane-glyph'; glyph.appendChild(tile(folderIcon(f), 56));
     const name = document.createElement('div');
     name.className = 'lane-name'; name.textContent = f.name;
     const count = document.createElement('div');
@@ -596,18 +704,30 @@ function renderHome() {
       }
       lane.appendChild(prev);
     }
+    const edit = document.createElement('button');
+    edit.className = 'lane-edit icon-btn'; edit.title = 'Edit name and icon';
+    edit.appendChild(line('pen'));
+    edit.onclick = async (e) => {
+      e.stopPropagation();
+      const r = await categoryDialog({ title: 'Edit category', name: f.name, icon: f.icon || null });
+      if (r) { await sync.localChange('folder', f.id, { ...f, name: r.name, icon: r.icon, updated_at: Date.now() }); await refreshData(); }
+    };
+    lane.appendChild(edit);
     lane.onclick = () => openWorkspace(f.id);
+    attachTilt(lane);
     els.lanes.appendChild(lane);
   }
   const add = document.createElement('div');
   add.className = 'lane lane-add';
-  add.innerHTML = '<div class="lane-glyph">＋</div><div class="lane-count">New category</div>';
+  add.innerHTML = '<div class="lane-glyph"></div><div class="lane-count">New category</div>';
+  add.querySelector('.lane-glyph').appendChild(line('plus', 34));
   add.onclick = async () => {
-    const name = await askText('Category name:');
-    if (!name) return;
-    await sync.localChange('folder', crypto.randomUUID(), { name, updated_at: Date.now() });
+    const r = await categoryDialog({ title: 'New category' });
+    if (!r) return;
+    await sync.localChange('folder', crypto.randomUUID(), { name: r.name, icon: r.icon, updated_at: Date.now() });
     await refreshData();
   };
+  attachTilt(add);
   els.lanes.appendChild(add);
 }
 
@@ -632,15 +752,29 @@ function openWorkspace(folderId, noteId) {
 // it just leans a little. Touch, trackpad, wheel and arrow keys scroll natively.
 const stage = els.home.querySelector('.home-stage');
 let driftPauseUntil = 0;
-els.home.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch' || Date.now() < driftPauseUntil) return;
-  const x = e.clientX / window.innerWidth; // 0..1 left..right
+let driftTarget = 0.5; // pointer position 0..1, the eased value chases it
+let driftPos = 0.5;
+let driftRaf = 0;
+function driftStep() {
+  driftRaf = 0;
+  if (Date.now() < driftPauseUntil) { driftPos = driftTarget; return; }
+  driftPos += (driftTarget - driftPos) * 0.1; // lerp: move 10% of the gap per frame
   const max = stage.scrollWidth - stage.clientWidth;
-  if (max > 0) stage.scrollLeft = x * max;
-  else els.lanes.style.transform = `translateX(${((0.5 - x) * 56).toFixed(1)}px)`;
+  if (max > 0) stage.scrollLeft = driftPos * max;
+  else els.lanes.style.transform = `translateX(${((0.5 - driftPos) * 56).toFixed(2)}px)`;
+  if (Math.abs(driftTarget - driftPos) > 0.0005) driftRaf = requestAnimationFrame(driftStep);
+}
+els.home.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  driftTarget = e.clientX / window.innerWidth;
+  if (!driftRaf) driftRaf = requestAnimationFrame(driftStep);
 });
-stage.addEventListener('scroll', () => { driftPauseUntil = Date.now() + 1200; }, { passive: true });
+// Only the user's own scrolling pauses the drift (our own scrollLeft writes must not).
+for (const ev of ['wheel', 'touchstart']) {
+  stage.addEventListener(ev, () => { driftPauseUntil = Date.now() + 1200; }, { passive: true });
+}
 els.home.addEventListener('keydown', (e) => {
+  driftPauseUntil = Date.now() + 1200;
   if (e.key === 'ArrowRight') stage.scrollBy({ left: 260, behavior: 'smooth' });
   if (e.key === 'ArrowLeft') stage.scrollBy({ left: -260, behavior: 'smooth' });
 });
@@ -649,6 +783,8 @@ $('#btn-open-all').onclick = () => openWorkspace(null);
 $('#btn-home').onclick = () => showHome();
 $('#btn-home-logout').onclick = async () => { await sync.logout(); location.reload(); };
 $('#btn-home-theme').onclick = () => $('#btn-theme').click();
+
+hydrateIcons();
 
 // ---------- boot ----------
 async function enterWorkspace() {

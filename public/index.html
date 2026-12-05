@@ -53,8 +53,9 @@
     </div>
     <div class="home-footer">
       <button id="btn-open-all">Open all notes</button>
-      <button id="btn-home-theme" title="Toggle theme">🌓</button>
-      <button id="btn-home-logout" title="Log out">⏻</button>
+      <button id="btn-home-bin" title="Recycle bin" data-ico="trash"> Bin</button>
+      <button id="btn-home-theme" title="Toggle theme" data-ico="moon"></button>
+      <button id="btn-home-logout" title="Log out" data-ico="power"></button>
     </div>
   </main>
 
@@ -64,13 +65,13 @@
       <h1 class="sr-only">StateSync workspace</h1>
       <header class="side-header">
         <span class="logo"><img src="logo.svg" alt="" class="brand-mark small">StateSync</span>
-        <span><button id="btn-home" title="Home" class="icon-btn">⌂</button><span id="conn-badge" class="badge online">online</span></span>
+        <span><button id="btn-home" title="Home" class="icon-btn" data-ico="home"></button><button id="btn-bin" title="Recycle bin" class="icon-btn" data-ico="trash"></button><span id="conn-badge" class="badge online">online</span></span>
       </header>
 
       <div class="side-section">
         <div class="side-title">
           <span>Folders</span>
-          <button id="btn-new-folder" title="New folder">＋</button>
+          <button id="btn-new-folder" title="New folder" data-ico="plus"></button>
         </div>
         <ul id="folder-list" class="folder-list"></ul>
       </div>
@@ -84,11 +85,11 @@
       </div>
 
       <footer class="side-footer">
-        <button id="btn-theme" title="Toggle theme">🌓</button>
+        <button id="btn-theme" title="Toggle theme" data-ico="moon"></button>
         <span id="sync-status" class="sync-status">synced</span>
         <button id="btn-2fa" title="Two-factor authentication">🛡</button>
         <button id="btn-lock-now" title="Lock private notes" class="hidden">🔒</button>
-        <button id="btn-logout" title="Log out">⏻</button>
+        <button id="btn-logout" title="Log out" data-ico="power"></button>
       </footer>
     </aside>
 
@@ -120,12 +121,40 @@
 
   <!-- generic ask dialog (replaces native prompt/confirm/alert, which sandboxed previews block) -->
   <div id="ask-modal" class="modal hidden">
-    <div class="modal-card">
+    <div class="modal-card ask-card">
+      <h2 id="ask-title" class="hidden"></h2>
       <p class="modal-sub" id="ask-msg"></p>
       <input id="ask-input" type="text" autocomplete="off" class="hidden">
       <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
         <button id="ask-cancel" type="button">Cancel</button>
         <button id="ask-ok" type="button" class="primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- category dialog: name + icon picker (create and edit) -->
+  <div id="cat-modal" class="modal hidden">
+    <div class="modal-card ask-card cat-card">
+      <h2 id="cat-title">New category</h2>
+      <input id="cat-name" type="text" autocomplete="off" placeholder="Name, e.g. Daily log">
+      <p class="modal-sub cat-hint">Icon (picked automatically from the name, tap to change)</p>
+      <div id="cat-grid" class="cat-grid"></div>
+      <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button id="cat-cancel" type="button">Cancel</button>
+        <button id="cat-ok" type="button" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- recycle bin -->
+  <div id="bin-modal" class="modal hidden">
+    <div class="modal-card ask-card bin-card">
+      <h2>Recycle bin</h2>
+      <p class="modal-sub">Restore deleted notes and folders, or remove them for good.</p>
+      <ul id="bin-list" class="bin-list"></ul>
+      <div class="modal-actions" style="display:flex;gap:8px;justify-content:space-between;margin-top:12px">
+        <button id="bin-empty" type="button">Empty bin</button>
+        <button id="bin-close" type="button" class="primary">Close</button>
       </div>
     </div>
   </div>

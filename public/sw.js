@@ -1,8 +1,8 @@
 // Service worker: the app shell loads network-first so a new build shows up
 // on the next reload; the cache is the offline fallback. API calls always go
 // to the network (the outbox handles offline writes).
-const CACHE = 'statesync-shell-v6';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/sync.js', '/idb.js', '/crypto.js', '/logo.svg'];
+const CACHE = 'statesync-shell-v7';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/sync.js', '/idb.js', '/icons.js', '/crypto.js', '/logo.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

@@ -327,7 +327,7 @@ li .item-lock.is-private { visibility: visible; color: var(--accent-2); }
 }
 .home-stage {
   flex: 1; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden;
-  perspective: 1200px; scrollbar-width: thin; scroll-behavior: smooth;
+  perspective: 1200px; scrollbar-width: thin; /* no CSS smooth-scroll: the JS drift eases itself */
 }
 .lanes {
   display: flex; gap: 26px; align-items: stretch; padding: 20px;
@@ -341,9 +341,25 @@ li .item-lock.is-private { visibility: visible; color: var(--accent-2); }
   box-shadow: var(--shadow);
   display: flex; flex-direction: column; padding: 26px 22px; gap: 8px;
   transition: transform .25s cubic-bezier(.2, .8, .3, 1.2), border-color .2s, box-shadow .25s;
-  animation: riseIn .6s cubic-bezier(.2, .8, .25, 1) both;
+  animation: riseIn .6s cubic-bezier(.2, .8, .25, 1) backwards;
+  will-change: transform;
 }
-.lane:hover { transform: translateY(-8px) scale(1.02); border-color: var(--accent); }
+/* 3D hover: JS sets --rx/--ry (tilt toward the pointer) and --mx/--my (glare position) */
+.lane { --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%; position: relative; transform-style: preserve-3d; }
+.lane:hover {
+  transform: perspective(900px) translateY(-12px) rotateX(var(--rx)) rotateY(var(--ry)) scale(1.04);
+  border-color: var(--accent);
+  box-shadow: 0 34px 60px -12px rgba(0, 0, 0, .35), 0 12px 24px rgba(0, 0, 0, .15);
+  transition: transform .12s ease-out, border-color .2s, box-shadow .25s;
+}
+.lane::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, .22), transparent 55%);
+  transition: opacity .25s;
+}
+.lane:hover::after { opacity: 1; }
+.lane-edit { position: absolute; top: 12px; right: 12px; opacity: 0; transition: opacity .2s; padding: 6px; border-radius: 10px; }
+.lane:hover .lane-edit, .lane-edit:focus-visible { opacity: 1; }
 .lane-main { border-color: var(--accent); box-shadow: 0 24px 70px rgba(14, 138, 153, .22); }
 .lane-glyph { font-size: 34px; }
 .lane-name {
@@ -377,3 +393,35 @@ li .item-lock.is-private { visibility: visible; color: var(--accent-2); }
   .lanes { flex-direction: column; gap: 16px; padding: 10px; margin: auto; }
   .lane { width: min(330px, 88vw); min-height: 0; }
 }
+
+/* ---------- ask / bin dialogs ---------- */
+.ask-card { width: min(420px, 92vw); text-align: left; }
+.modal:not(.hidden) .ask-card { animation: popIn .32s cubic-bezier(.2, .9, .3, 1.25) both; }
+@keyframes popIn { from { opacity: 0; transform: scale(.82) translateY(14px); } to { opacity: 1; transform: none; } }
+.ask-card input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 16px; border-radius: 10px;
+  border: 1px solid var(--border); background: transparent; color: var(--text); }
+.ask-card input:focus { outline: 2px solid var(--accent); }
+.bin-card { width: min(520px, 94vw); }
+.bin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+.bin-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.bin-list .bin-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-empty { color: var(--muted); padding: 12px 0; }
+#ask-modal { z-index: 40; } /* above the bin dialog */
+
+/* ---------- icons ---------- */
+.ico-tile {
+  --ico-size: 28px; display: inline-grid; place-items: center; flex: none;
+  width: var(--ico-size); height: var(--ico-size); border-radius: 30%; color: #fff;
+  box-shadow: 0 6px 14px -4px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.ico-tile svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+.ico-line { display: inline-grid; place-items: center; vertical-align: middle; }
+button:has(> .ico-line) { display: inline-flex; align-items: center; gap: 6px; }
+.lane-glyph { display: flex; }
+.cat-card input { margin-bottom: 4px; }
+.cat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.cat-grid button { padding: 6px; border-radius: 14px; background: transparent; border: 2px solid transparent; cursor: pointer; display: grid; place-items: center; transition: transform .15s, border-color .15s; }
+.cat-grid button:hover { transform: translateY(-3px) scale(1.08); }
+.cat-grid button.sel { border-color: var(--accent); }
+#cat-modal { z-index: 30; }
+.side-item-ico { display: flex; align-items: center; gap: 8px; }

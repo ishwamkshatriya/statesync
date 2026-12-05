@@ -60,8 +60,8 @@ try {
   check('A registers and enters workspace', true);
 
   await A.page.click('#btn-new-folder');
-  await A.page.type('#ask-input', 'Hackathon');
-  await A.page.click('#ask-ok');
+  await A.page.type('#cat-name', 'Hackathon');
+  await A.page.click('#cat-ok');
   await sleep(600);
   check('A creates folder', await A.page.$eval('#folder-list', (el) => el.textContent.includes('Hackathon')));
 

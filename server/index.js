@@ -147,10 +147,12 @@ function applyOp(userId, device, op) {
   const version = curVersion + 1;
   const now = Date.now();
   if (kind === 'folder') {
+    // icon is a short key from the client's icon set; keep the old one when an op does not send it
+    const iconVal = op.icon !== undefined ? (op.icon === null ? null : String(op.icon).slice(0, 24)) : (cur ? cur.icon ?? null : null);
     db.prepare(
-      `INSERT INTO folders(user_id, id, name, version, seq, updated_at, deleted) VALUES(?,?,?,?,?,?,?)
-       ON CONFLICT(user_id, id) DO UPDATE SET name=excluded.name, version=excluded.version, seq=excluded.seq, updated_at=excluded.updated_at, deleted=excluded.deleted`
-    ).run(userId, op.id, String(op.name ?? ''), version, seq, now, op.deleted ? 1 : 0);
+      `INSERT INTO folders(user_id, id, name, icon, version, seq, updated_at, deleted) VALUES(?,?,?,?,?,?,?,?)
+       ON CONFLICT(user_id, id) DO UPDATE SET name=excluded.name, icon=excluded.icon, version=excluded.version, seq=excluded.seq, updated_at=excluded.updated_at, deleted=excluded.deleted`
+    ).run(userId, op.id, String(op.name ?? ''), iconVal, version, seq, now, op.deleted ? 1 : 0);
   } else {
     const folderId = op.folder_id !== undefined ? op.folder_id : (cur ? cur.folder_id : null);
     db.prepare(

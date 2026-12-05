@@ -27,8 +27,8 @@ try {
   const add = await page.$('.lane-add');
   check('home has New category', !!add);
   await add.click();
-  await page.type('#ask-input', 'Ideas');
-  await page.click('#ask-ok');
+  await page.type('#cat-name', 'Ideas');
+  await page.click('#cat-ok');
   await sleep(700);
   check('category created', await page.$$eval('.lane', (l) => l.some((x) => x.textContent.includes('Ideas'))));
   await page.$$eval('.lane', (l) => l.find((x) => x.textContent.includes('Ideas')).click());
