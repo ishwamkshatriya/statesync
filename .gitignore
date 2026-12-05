@@ -3,3 +3,4 @@ statesync.db
 test/.test.db
 test/.browser-test.db
 .DS_Store
+*.db
