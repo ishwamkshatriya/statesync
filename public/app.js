@@ -140,7 +140,7 @@ $('#btn-2fa').onclick = async () => {
       qrEl.innerHTML = qr.createSvgTag(4, 0);
     }
     tfaShow('tfa-step-setup');
-  } catch (e) { alert(e.message); }
+  } catch (e) { askNotice(e.message); }
 };
 $('#tfa-enable').onclick = async () => {
   $('#tfa-error').textContent = '';
@@ -376,7 +376,7 @@ async function ensurePin() {
 
 async function togglePrivate(n) {
   const ok = await ensurePin();
-  if (ok === 'wrong') { alert('Wrong PIN.'); return; }
+  if (ok === 'wrong') { askNotice('Wrong PIN.'); return; }
   if (!ok) return;
   if (n.private) {
     const p = plain.get(n.id) || { t: '', c: '' };
@@ -423,7 +423,7 @@ $('#pin-cancel').onclick = () => closePinModal(null);
 els.pinInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') els.pinSubmit.click(); });
 $('#btn-unlock').onclick = async () => {
   const ok = await ensurePin();
-  if (ok === 'wrong') alert('Wrong PIN.');
+  if (ok === 'wrong') askNotice('Wrong PIN.');
   refreshData();
 };
 $('#btn-lock-now').onclick = () => {
@@ -431,9 +431,41 @@ $('#btn-lock-now').onclick = () => {
   refreshData();
 };
 
+
+// In-app dialogs: native prompt/confirm/alert are silently blocked in sandboxed
+// previews (e.g. VS Code), which made buttons look dead.
+function ask(message, { input = false, cancel = true, okText = 'OK' } = {}) {
+  return new Promise((resolve) => {
+    const m = document.getElementById('ask-modal');
+    const inp = document.getElementById('ask-input');
+    const ok = document.getElementById('ask-ok');
+    const no = document.getElementById('ask-cancel');
+    document.getElementById('ask-msg').textContent = message;
+    inp.value = '';
+    inp.classList.toggle('hidden', !input);
+    no.classList.toggle('hidden', !cancel);
+    ok.textContent = okText;
+    m.classList.remove('hidden');
+    (input ? inp : ok).focus();
+    const done = (v) => {
+      m.classList.add('hidden');
+      ok.onclick = no.onclick = inp.onkeydown = null;
+      resolve(v);
+    };
+    ok.onclick = () => done(input ? inp.value.trim() : true);
+    no.onclick = () => done(input ? null : false);
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter') ok.onclick();
+      if (e.key === 'Escape') no.onclick();
+    };
+  });
+}
+const askText = (m) => ask(m, { input: true });
+const askConfirm = (m) => ask(m);
+const askNotice = (m) => ask(m, { cancel: false });
 // ---------- create / delete ----------
 $('#btn-new-folder').onclick = async () => {
-  const name = prompt('Folder name:');
+  const name = await askText('Folder name:');
   if (!name) return;
   const id = crypto.randomUUID();
   await sync.localChange('folder', id, { name, updated_at: Date.now() });
@@ -446,7 +478,7 @@ $('#btn-new-note').onclick = async () => {
   els.title.focus();
 };
 async function deleteFolder(id) {
-  if (!confirm('Delete this folder? Notes inside move to All notes.')) return;
+  if (!(await askConfirm('Delete this folder? Notes inside move to All notes.'))) return;
   await sync.localChange('folder', id, {}, true);
   for (const n of notes.values()) {
     if (n.folder_id === id) await sync.localChange('note', n.id, { ...n, folder_id: null });
@@ -455,7 +487,7 @@ async function deleteFolder(id) {
   refreshData();
 }
 async function deleteNote(id) {
-  if (!confirm('Delete this note?')) return;
+  if (!(await askConfirm('Delete this note?'))) return;
   await sync.localChange('note', id, {}, true);
   if (current.noteId === id) { current.noteId = null; queueState('openNoteId', null); }
   refreshData();
@@ -571,7 +603,7 @@ function renderHome() {
   add.className = 'lane lane-add';
   add.innerHTML = '<div class="lane-glyph">＋</div><div class="lane-count">New category</div>';
   add.onclick = async () => {
-    const name = prompt('Category name:');
+    const name = await askText('Category name:');
     if (!name) return;
     await sync.localChange('folder', crypto.randomUUID(), { name, updated_at: Date.now() });
     await refreshData();

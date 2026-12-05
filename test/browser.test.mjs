@@ -42,7 +42,7 @@ async function newDevice(name) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setViewport({ width: 1280, height: 860 });
-  page.on('dialog', async (d) => { await d.accept(d.type() === 'prompt' ? 'Hackathon' : undefined); });
+  page.on('dialog', async (d) => { console.log('[native dialog used]', d.type()); await d.dismiss(); });
   page.on('pageerror', (e) => console.log(`[${name} pageerror]`, String(e).slice(0, 300)));
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${name} console.error]`, m.text().slice(0, 300)); });
   return { ctx, page };
@@ -60,6 +60,8 @@ try {
   check('A registers and enters workspace', true);
 
   await A.page.click('#btn-new-folder');
+  await A.page.type('#ask-input', 'Hackathon');
+  await A.page.click('#ask-ok');
   await sleep(600);
   check('A creates folder', await A.page.$eval('#folder-list', (el) => el.textContent.includes('Hackathon')));
 

@@ -118,6 +118,18 @@
     </main>
   </section>
 
+  <!-- generic ask dialog (replaces native prompt/confirm/alert, which sandboxed previews block) -->
+  <div id="ask-modal" class="modal hidden">
+    <div class="modal-card">
+      <p class="modal-sub" id="ask-msg"></p>
+      <input id="ask-input" type="text" autocomplete="off" class="hidden">
+      <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        <button id="ask-cancel" type="button">Cancel</button>
+        <button id="ask-ok" type="button" class="primary">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 2FA modal -->
   <div id="tfa-modal" class="modal hidden">
     <div class="modal-card">
