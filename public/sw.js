@@ -1,6 +1,6 @@
 // Service worker: cache-first app shell so StateSync opens offline.
 // API calls always go to the network (the outbox handles offline writes).
-const CACHE = 'statesync-shell-v4';
+const CACHE = 'statesync-shell-v5';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/sync.js', '/idb.js', '/crypto.js', '/logo.svg'];
 
 self.addEventListener('install', (e) => {
