@@ -60,6 +60,7 @@ const email = `qa${Date.now()}@statesync.dev`;
 
 // --- auth view: axe + desktop overflow ---
 await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 60000 });
+await sleep(2800); // intro splash + entrance animations settle
 await runAxe('auth view (desktop)');
 let overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 check('no horizontal overflow on auth (desktop 1280)', overflow <= 0, `overflow=${overflow}px`);
@@ -68,7 +69,8 @@ check('no horizontal overflow on auth (desktop 1280)', overflow <= 0, `overflow=
 await page.type('#auth-email', email);
 await page.type('#auth-password', 'secret1');
 await page.click('#btn-register');
-await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 });
+await page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 15000 });
+if (await page.$('#home-screen:not(.hidden)')) { await sleep(1000); await runAxe('home (desktop)'); await page.click('#btn-open-all'); await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 }); }
 await page.click('#btn-new-folder');
 await sleep(600);
 await page.click('#btn-new-note');
@@ -115,7 +117,8 @@ await page2.goto(BASE, { waitUntil: 'networkidle0', timeout: 60000 });
 await page2.type('#auth-email', email);
 await page2.type('#auth-password', 'secret1');
 await page2.click('#btn-login');
-await page2.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 });
+await page2.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 15000 });
+if (await page2.$('#home-screen:not(.hidden)')) { await page2.click('#btn-open-all'); await page2.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 }); }
 await sleep(1500);
 const seen = await page2.evaluate(() => (document.querySelector('#note-content')?.value || '') + '|' + (document.querySelector('#note-list')?.textContent || ''));
 check('offline edit synced after reconnect (seen on second device)', seen.includes('offline-edit'), seen.slice(0, 120));

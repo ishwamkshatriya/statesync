@@ -55,7 +55,8 @@ try {
   await A.page.type('#auth-email', email);
   await A.page.type('#auth-password', password);
   await A.page.click('#btn-register');
-  await A.page.waitForSelector('#workspace:not(.hidden)', { timeout: 5000 });
+  await A.page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 5000 });
+  if (await A.page.$('#home-screen:not(.hidden)')) { await A.page.click('#btn-open-all'); await A.page.waitForSelector('#workspace:not(.hidden)', { timeout: 5000 }); }
   check('A registers and enters workspace', true);
 
   await A.page.click('#btn-new-folder');
@@ -77,7 +78,8 @@ try {
   await B.page.type('#auth-email', email);
   await B.page.type('#auth-password', password);
   await B.page.click('#btn-login');
-  await B.page.waitForSelector('#workspace:not(.hidden)', { timeout: 5000 });
+  await B.page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 5000 });
+  if (await B.page.$('#home-screen:not(.hidden)')) { await B.page.click('#btn-open-all'); await B.page.waitForSelector('#workspace:not(.hidden)', { timeout: 5000 }); }
   await sleep(2500); // initial pull + state resume
   const debugB = await B.page.evaluate(async () => {
     const { idb } = await import('./idb.js');

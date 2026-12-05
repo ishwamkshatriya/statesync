@@ -36,7 +36,14 @@ await sleep(600);
 await page.hover('#btn-register');
 await sleep(500);
 await page.click('#btn-register');
-await page.waitForSelector('#workspace:not(.hidden)');
+await page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)');
+if (await page.$('#home-screen:not(.hidden)')) {
+  await sleep(2500); // let the lanes be seen
+  await page.hover('#btn-open-all');
+  await sleep(500);
+  await page.click('#btn-open-all');
+  await page.waitForSelector('#workspace:not(.hidden)');
+}
 await sleep(3000); // empty state ghost + sidebar slide-in
 
 await page.hover('#btn-new-folder');

@@ -36,14 +36,16 @@ async function register(page, email) {
   await page.fill('#auth-email', email);
   await page.fill('#auth-password', 'secret1');
   await page.click('#btn-register');
-  await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 });
+  await page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 15000 });
+  if (await page.$('#home-screen:not(.hidden)')) { await page.click('#btn-open-all'); await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 }); }
 }
 async function login(page, email) {
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 });
   await page.fill('#auth-email', email);
   await page.fill('#auth-password', 'secret1');
   await page.click('#btn-login');
-  await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 });
+  await page.waitForSelector('#home-screen:not(.hidden), #workspace:not(.hidden)', { timeout: 15000 });
+  if (await page.$('#home-screen:not(.hidden)')) { await page.click('#btn-open-all'); await page.waitForSelector('#workspace:not(.hidden)', { timeout: 15000 }); }
 }
 
 for (const [engineName, engine] of [['firefox', firefox], ['webkit', webkit]]) {

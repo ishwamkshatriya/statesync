@@ -11,6 +11,11 @@
 <body>
 <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 <div class="grain" aria-hidden="true"></div>
+<div id="intro" class="intro" aria-hidden="true">
+  <img src="logo.svg" alt="" class="intro-mark">
+  <div class="intro-word">StateSync</div>
+  <div class="intro-tag">notes that follow you</div>
+</div>
 <div id="app">
 
   <!-- Auth screen -->
@@ -30,20 +35,27 @@
         <button id="btn-mfa" class="primary">Verify code</button>
       </div>
       <p id="auth-error" class="error"></p>
-      <div class="divider"><span>or</span></div>
-      <div id="phone-row">
-        <input id="phone-input" type="tel" placeholder="Phone with country code (+91...)" autocomplete="tel">
-        <input id="otp-input" class="hidden" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code">
-        <div class="auth-actions">
-          <button id="btn-send-code">Send code</button>
-          <button id="btn-verify-otp" class="primary hidden">Verify phone</button>
-        </div>
-        <p id="otp-hint" class="hint hidden"></p>
-      </div>
       <div id="oauth-row" class="hidden">
         <div class="divider"><span>or</span></div>
         <div id="google-btn" class="oauth-btn hidden"></div>
       </div>
+    </div>
+  </main>
+
+  <!-- Home: category lanes -->
+  <main id="home-screen" class="home hidden">
+    <h1 class="sr-only">StateSync home</h1>
+    <div class="home-header">
+      <span class="logo"><img src="logo.svg" alt="" class="brand-mark small">StateSync</span>
+      <span id="home-conn" class="badge online">online</span>
+    </div>
+    <div class="home-stage">
+      <div id="lanes" class="lanes"></div>
+    </div>
+    <div class="home-footer">
+      <button id="btn-open-all">Open all notes</button>
+      <button id="btn-home-theme" title="Toggle theme">🌓</button>
+      <button id="btn-home-logout" title="Log out">⏻</button>
     </div>
   </main>
 
@@ -53,7 +65,7 @@
       <h1 class="sr-only">StateSync workspace</h1>
       <header class="side-header">
         <span class="logo"><img src="logo.svg" alt="" class="brand-mark small">StateSync</span>
-        <span id="conn-badge" class="badge online">online</span>
+        <span><button id="btn-home" title="Home" class="icon-btn">⌂</button><span id="conn-badge" class="badge online">online</span></span>
       </header>
 
       <div class="side-section">

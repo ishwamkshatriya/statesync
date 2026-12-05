@@ -9,6 +9,7 @@ import { derivePinKey, verifierFor, newSalt, encryptPayload, decryptPayload, ITE
 const $ = (sel) => document.querySelector(sel);
 const els = {
   auth: $('#auth-screen'), workspace: $('#workspace'),
+  home: $('#home-screen'), lanes: $('#lanes'), homeConn: $('#home-conn'),
   email: $('#auth-email'), password: $('#auth-password'), authError: $('#auth-error'),
   connBadge: $('#conn-badge'), syncStatus: $('#sync-status'),
   folderList: $('#folder-list'), noteList: $('#note-list'),
@@ -105,7 +106,6 @@ async function initAuthProviders() {
   let cfg;
   try { cfg = await (await fetch('/api/auth/config')).json(); } catch (_) { return; }
   if (cfg.google) $('#oauth-row').classList.remove('hidden');
-  if (!cfg.phoneOtp) { $('#phone-row').classList.add('hidden'); const d = $('#phone-row').previousElementSibling; if (d && d.classList.contains('divider')) d.classList.add('hidden'); }
   if (cfg.google) {
     $('#google-btn').classList.remove('hidden');
     try {
@@ -117,35 +117,6 @@ async function initAuthProviders() {
 }
 initAuthProviders();
 
-$('#btn-send-code').onclick = async () => {
-  els.authError.textContent = '';
-  try {
-    const res = await fetch('/api/auth/otp/request', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: $('#phone-input').value.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'failed');
-    $('#otp-input').classList.remove('hidden');
-    $('#btn-verify-otp').classList.remove('hidden');
-    const hint = $('#otp-hint');
-    hint.classList.remove('hidden');
-    hint.textContent = data.dev ? `Dev mode (no SMS provider configured): your code is ${data.dev_code}` : 'Code sent by SMS.';
-  } catch (e) { els.authError.textContent = e.message; }
-};
-$('#btn-verify-otp').onclick = async () => {
-  els.authError.textContent = '';
-  try {
-    const res = await fetch('/api/auth/otp/verify', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: $('#phone-input').value.trim(), code: $('#otp-input').value.trim(), device: 'phone-otp' }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'failed');
-    await sync.saveSession(data.token, $('#phone-input').value.trim());
-    enterWorkspace();
-  } catch (e) { els.authError.textContent = e.message; }
-};
 
 // ---------- 2FA settings ----------
 function tfaShow(step) {
@@ -215,6 +186,7 @@ async function refreshData() {
   renderNotes();
   renderEditor();
   renderConflictBanner();
+  if (!els.home.classList.contains('hidden')) renderHome();
 }
 
 // Display helpers: private notes render from the decrypted session cache,
@@ -522,8 +494,10 @@ sync.on('conflict', () => renderConflictBanner());
 sync.on('status', ({ online, syncing, pending, authExpired }) => {
   if (authExpired) { alert('Session expired - please log in again.'); location.reload(); return; }
   if (online !== undefined) {
-    els.connBadge.textContent = online ? 'online' : 'offline';
-    els.connBadge.className = 'badge ' + (online ? 'online' : 'offline');
+    for (const b of [els.connBadge, els.homeConn]) {
+      b.textContent = online ? 'online' : 'offline';
+      b.className = 'badge ' + (online ? 'online' : 'offline');
+    }
   }
   if (pending) {
     els.syncStatus.textContent = pending + ' change' + (pending > 1 ? 's' : '') + ' pending';
@@ -537,10 +511,93 @@ sync.on('status', ({ online, syncing, pending, authExpired }) => {
   }
 });
 
+// ---------- home (category lanes) ----------
+// Folders act as categories: Private on the left, Main front and center,
+// URLs on the right, then any categories the user adds.
+const LANE_ORDER = { private: 0, main: 1, urls: 2 };
+const LANE_GLYPH = { private: '🔒', main: '📝', urls: '🔗' };
+const laneRank = (f) => LANE_ORDER[f.name.trim().toLowerCase()] ?? 10;
+const laneGlyph = (f) => LANE_GLYPH[f.name.trim().toLowerCase()] ?? '📁';
+
+async function seedDefaultFolders() {
+  if (folders.size > 0 || notes.size > 0) return;
+  for (const name of ['Main', 'Private', 'URLs']) {
+    await sync.localChange('folder', crypto.randomUUID(), { name, updated_at: Date.now() });
+  }
+  await refreshData();
+}
+
+function renderHome() {
+  els.lanes.innerHTML = '';
+  const sorted = [...folders.values()].sort((a, b) =>
+    (laneRank(a) - laneRank(b)) || a.name.localeCompare(b.name));
+  for (const f of sorted) {
+    const lane = document.createElement('div');
+    lane.className = 'lane' + (f.name.trim().toLowerCase() === 'main' ? ' lane-main' : '');
+    const inLane = [...notes.values()].filter((n) => n.folder_id === f.id)
+      .sort((a, b) => b.updated_at - a.updated_at);
+    const glyph = document.createElement('div');
+    glyph.className = 'lane-glyph'; glyph.textContent = laneGlyph(f);
+    const name = document.createElement('div');
+    name.className = 'lane-name'; name.textContent = f.name;
+    const count = document.createElement('div');
+    count.className = 'lane-count';
+    count.textContent = inLane.length + (inLane.length === 1 ? ' note' : ' notes');
+    lane.append(glyph, name, count);
+    if (inLane.length) {
+      const prev = document.createElement('div');
+      prev.className = 'lane-preview';
+      for (const n of inLane.slice(0, 3)) {
+        const line = document.createElement('span');
+        line.textContent = displayTitle(n);
+        prev.appendChild(line);
+      }
+      lane.appendChild(prev);
+    }
+    lane.onclick = () => openWorkspace(f.id);
+    els.lanes.appendChild(lane);
+  }
+  const add = document.createElement('div');
+  add.className = 'lane lane-add';
+  add.innerHTML = '<div class="lane-glyph">＋</div><div class="lane-count">New category</div>';
+  add.onclick = async () => {
+    const name = prompt('Category name:');
+    if (!name) return;
+    await sync.localChange('folder', crypto.randomUUID(), { name, updated_at: Date.now() });
+    await refreshData();
+  };
+  els.lanes.appendChild(add);
+}
+
+function showHome() {
+  els.workspace.classList.add('hidden');
+  els.home.classList.remove('hidden');
+  renderHome();
+}
+
+function openWorkspace(folderId, noteId) {
+  els.home.classList.add('hidden');
+  els.workspace.classList.remove('hidden');
+  current.folderId = folderId ?? null;
+  current.noteId = noteId && notes.has(noteId) ? noteId : null;
+  forceEditorSync = true;
+  renderFolders(); renderNotes(); renderEditor(); renderConflictBanner();
+}
+
+// Gentle pointer parallax: the lanes drift slightly toward/away from the pointer.
+els.home.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const x = e.clientX / window.innerWidth - 0.5;
+  els.lanes.style.transform = `translateX(${(-x * 56).toFixed(1)}px)`;
+});
+$('#btn-open-all').onclick = () => openWorkspace(null);
+$('#btn-home').onclick = () => showHome();
+$('#btn-home-logout').onclick = async () => { await sync.logout(); location.reload(); };
+$('#btn-home-theme').onclick = () => $('#btn-theme').click();
+
 // ---------- boot ----------
 async function enterWorkspace() {
   els.auth.classList.add('hidden');
-  els.workspace.classList.remove('hidden');
   sync.start();
   await refreshData();
   await sync.pull().catch(() => {});
@@ -552,9 +609,13 @@ async function enterWorkspace() {
   pinMeta = await sync.getState('pin');
   $('#btn-lock-now').classList.toggle('hidden', !pinMeta);
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
-  current.folderId = folderId ?? null;
-  current.noteId = openId && notes.has(openId) ? openId : null;
-  renderFolders(); renderNotes(); renderEditor(); renderConflictBanner();
+  const resumeNote = openId && notes.has(openId) ? openId : null;
+  if (resumeNote || folderId) {
+    openWorkspace(folderId ?? null, resumeNote);
+  } else {
+    await seedDefaultFolders();
+    showHome();
+  }
 }
 
 (async function boot() {
