@@ -610,7 +610,7 @@ async function enterWorkspace() {
   $('#btn-lock-now').classList.toggle('hidden', !pinMeta);
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
   const resumeNote = openId && notes.has(openId) ? openId : null;
-  if (resumeNote || folderId) {
+  if (resumeNote) {
     openWorkspace(folderId ?? null, resumeNote);
   } else {
     await seedDefaultFolders();

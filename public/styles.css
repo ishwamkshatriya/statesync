@@ -104,13 +104,6 @@ button.primary {
   box-shadow: var(--shadow); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
   animation: riseIn .7s cubic-bezier(.2, .8, .25, 1) both;
 }
-.auth-ghost {
-  position: absolute; top: -1.4em; left: 50%; transform: translateX(-50%);
-  font-size: clamp(70px, 14vw, 120px); font-weight: 800; letter-spacing: .04em;
-  color: transparent; -webkit-text-stroke: 1.5px var(--ghost); white-space: nowrap;
-  pointer-events: none; user-select: none;
-  animation: fadeIn 1.4s ease both;
-}
 .auth-card h1 {
   font-size: 30px; letter-spacing: -.02em;
   background: linear-gradient(100deg, var(--text) 30%, var(--accent) 70%);
@@ -198,12 +191,6 @@ li:hover .item-del { visibility: visible; }
 .empty-state {
   flex: 1; display: grid; place-items: center; color: var(--muted);
   text-align: center; line-height: 1.9; position: relative; overflow: hidden;
-}
-.empty-ghost {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  font-size: clamp(90px, 17vw, 240px); font-weight: 800; letter-spacing: .02em;
-  color: transparent; -webkit-text-stroke: 2px var(--ghost);
-  pointer-events: none; user-select: none; white-space: nowrap;
 }
 .empty-state p { position: relative; animation: riseIn .8s ease both; }
 .editor {
