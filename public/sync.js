@@ -59,7 +59,14 @@ export const sync = {
       ? { ...existing, ...data, deleted: deleted ? 1 : 0, _dirty: true }
       : { id, version: 0, ...data, deleted: deleted ? 1 : 0, _dirty: true };
     await idb.put(store, merged);
-    await idb.put('outbox', { kind, id, base_version: baseVersion, ...data, deleted });
+    // Coalesce: a queued, not-yet-sent op for the same row is replaced by this newer one
+    // (keeping its base version), so fast typing sends the latest text, not every keystroke.
+    // An op already on the wire is left alone; its reply fixes up our base version (see flush).
+    let base = baseVersion;
+    for (const q of await idb.all('outbox')) {
+      if (q.kind === kind && q.id === id && !this.inflight.has(q.opId)) { base = q.base_version; await idb.del('outbox', q.opId); }
+    }
+    await idb.put('outbox', { kind, id, base_version: base, ...data, deleted });
     emit('change', { kind, id });
     this.scheduleFlush();
     return merged;
@@ -80,8 +87,9 @@ export const sync = {
   // ---- flush outbox ----
   scheduleFlush() {
     clearTimeout(this.flushTimer);
-    this.flushTimer = setTimeout(() => this.flush(), 250);
+    this.flushTimer = setTimeout(() => this.flush(), 60);
   },
+  inflight: new Set(), // opIds currently being sent
   async flush() {
     if (this.flushing || !this.token) return;
     this.flushing = true;
@@ -92,7 +100,9 @@ export const sync = {
         // Push in FIFO order; state ops for the same key collapse to the newest.
         ops = collapseStateOps(ops);
         const batch = ops.slice(0, 50);
-        const { results } = await this.api('POST', '/api/push', { ops: batch });
+        for (const o of batch) this.inflight.add(o.opId);
+        let results;
+        try { ({ results } = await this.api('POST', '/api/push', { ops: batch })); } finally { for (const o of batch) this.inflight.delete(o.opId); }
         for (let i = 0; i < batch.length; i++) {
           const op = batch[i];
           const r = results[i] || {};
@@ -104,7 +114,10 @@ export const sync = {
             } else {
               const store = op.kind === 'folder' ? 'folders' : 'notes';
               const row = await idb.get(store, op.id);
-              if (row && row._dirty) { row.version = r.version; delete row._dirty; await idb.put(store, row); }
+              // edits made while this op was in flight are queued behind it: rebase them on the new version
+              const later = (await idb.all('outbox')).filter((o) => o.kind === op.kind && o.id === op.id);
+              for (const o of later) { o.base_version = r.version; await idb.put('outbox', o); }
+              if (row && row._dirty) { row.version = r.version; if (!later.length) delete row._dirty; await idb.put(store, row); }
             }
           } else if (r.conflict) {
             await this.handleConflict(op, r);
@@ -128,6 +141,13 @@ export const sync = {
   },
 
   async handleConflict(op, r) {
+    // Two devices made the very same change (e.g. both tidied the same duplicate folder): nothing to resolve.
+    if (op.kind !== 'state' && r.server && sameData(op, r.server)) {
+      const store = op.kind === 'folder' ? 'folders' : 'notes';
+      await idb.put(store, { ...r.server });
+      emit('change', { kind: op.kind, id: op.id });
+      return;
+    }
     const conflict = { kind: op.kind, id: op.id, key: op.key, local: op, server: r.server, at: Date.now() };
     const existing = (await this.getState('conflicts')) || [];
     const filtered = existing.filter((c) => !(c.kind === conflict.kind && (c.id === conflict.id || c.key === conflict.key)));
@@ -186,6 +206,7 @@ export const sync = {
       if (!row || !row._dirty) await idb.put('kv', { key: 'state:' + key, value: entry.value, version: entry.version });
     }
     await idb.put('kv', { key: 'cursor', value: data.seq });
+    this.pulledOnce = true; // the server answered, so local folders reflect the account
     emit('change', { kind: 'pull' });
   },
 
@@ -214,6 +235,12 @@ export const sync = {
     this.es.onerror = () => { /* browser auto-retries; polling is the backstop */ };
   },
 };
+
+const DATA_KEYS = ['name', 'icon', 'folder_id', 'title', 'content', 'private', 'pinned'];
+function sameData(op, server) {
+  if (!!op.deleted !== !!server.deleted) return false;
+  return DATA_KEYS.every((k) => op[k] === undefined || (op[k] ?? null) === (server[k] ?? null) || (k === 'private' || k === 'pinned' ? !!op[k] === !!server[k] : false));
+}
 
 // Keep only the newest state op per key within a batch (older ones are moot).
 function collapseStateOps(ops) {

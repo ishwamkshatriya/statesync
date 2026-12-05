@@ -34,6 +34,7 @@ let saveTimers = {};
 let activeConflict = null;
 
 // ---------- helpers ----------
+const SAVE_DELAY = 150; // near-live: push the text 150ms after the last keystroke
 const debounce = (key, fn, ms) => {
   clearTimeout(saveTimers[key]);
   saveTimers[key] = setTimeout(fn, ms);
@@ -260,6 +261,22 @@ function renderNotes() {
   }
 }
 
+// Replace a field's text from a remote edit without moving the caret: keep the
+// unchanged head and tail, and shift the selection by however much the middle grew.
+function setFieldKeepCaret(el, next) {
+  const prev = el.value;
+  if (prev === next) return;
+  if (document.activeElement !== el) { el.value = next; return; }
+  const { selectionStart: a, selectionEnd: b } = el;
+  let p = 0;
+  while (p < prev.length && p < next.length && prev[p] === next[p]) p++;
+  let sfx = 0;
+  while (sfx < prev.length - p && sfx < next.length - p && prev[prev.length - 1 - sfx] === next[next.length - 1 - sfx]) sfx++;
+  const shift = (i) => (i <= p ? i : i >= prev.length - sfx ? i + (next.length - prev.length) : p);
+  el.value = next;
+  el.setSelectionRange(shift(a), shift(b));
+}
+
 function renderEditor() {
   const n = current.noteId && notes.get(current.noteId);
   els.empty.classList.toggle('hidden', !!n);
@@ -273,10 +290,15 @@ function renderEditor() {
   // Never clobber in-flight typing: skip while the note has pending local
   // edits or the user typed within the last 1.5s. Otherwise an incoming
   // synced version renders live, even into a focused field.
-  if (forceEditorSync || (!n._dirty && Date.now() - lastInputAt > 1500)) {
+  const quietFor = Date.now() - lastInputAt;
+  if (forceEditorSync || (!n._dirty && quietFor > 500)) {
     forceEditorSync = false;
-    els.title.value = n.private ? (plain.get(n.id)?.t ?? '') : n.title;
-    els.content.value = displayContent(n);
+    setFieldKeepCaret(els.title, n.private ? (plain.get(n.id)?.t ?? '') : n.title);
+    setFieldKeepCaret(els.content, displayContent(n));
+  } else if (!n._dirty || quietFor <= 500) {
+    // an update arrived while typing: re-check once the user pauses
+    clearTimeout(saveTimers.rerender);
+    saveTimers.rerender = setTimeout(renderEditor, 550);
   }
   els.meta.textContent = `edited ${fmtTime(n.updated_at)}${n.updated_by ? ' · ' + n.updated_by : ''}${n._dirty ? ' · saving…' : ''}`;
   restoreScroll(n.id);
@@ -316,7 +338,7 @@ els.title.addEventListener('input', () => {
   const id = current.noteId;
   if (!id) return;
   lastInputAt = Date.now();
-  debounce('note:' + id, () => saveOpenNote(id), 800);
+  debounce('note:' + id, () => saveOpenNote(id), SAVE_DELAY);
 });
 
 // Persist the open editor; private notes are encrypted before they leave the
@@ -338,7 +360,7 @@ els.content.addEventListener('input', () => {
   lastInputAt = Date.now();
   const row = notes.get(id);
   if (row) { row.title = els.title.value; row.content = els.content.value; row._dirty = true; row.updated_at = Date.now(); renderNotes(); els.meta.textContent = 'saving…'; }
-  debounce('note:' + id, () => saveOpenNote(id), 800);
+  debounce('note:' + id, () => saveOpenNote(id), SAVE_DELAY);
 });
 els.content.addEventListener('scroll', () => {
   const id = current.noteId;
@@ -641,7 +663,11 @@ async function handleExpiredSession() {
   window.sessionStorage.setItem('ss-expired', '1');
   location.reload();
 }
-sync.on('change', () => refreshData());
+sync.on('change', async (e) => {
+  await refreshData();
+  // first successful pull after an offline start: seed now if the account is truly empty
+  if (e && e.kind === 'pull' && !seeded && !els.home.classList.contains('hidden') && folders.size === 0 && notes.size === 0) { await seedDefaultFolders(); renderHome(); }
+});
 sync.on('conflict', () => renderConflictBanner());
 sync.on('status', ({ online, syncing, pending, authExpired }) => {
   if (authExpired) { handleExpiredSession(); return; }
@@ -669,12 +695,43 @@ sync.on('status', ({ online, syncing, pending, authExpired }) => {
 const LANE_ORDER = { private: 0, main: 1, urls: 2 };
 const laneRank = (f) => LANE_ORDER[f.name.trim().toLowerCase()] ?? 10;
 
+// Default folders get fixed ids, so two devices that seed at the same moment write the
+// same rows instead of creating duplicates. We only seed after the server has answered a
+// pull: a device that could not reach the server must never assume the account is empty.
+let seeded = false;
 async function seedDefaultFolders() {
-  if (folders.size > 0 || notes.size > 0) return;
+  if (seeded || !sync.pulledOnce || folders.size > 0 || notes.size > 0) return;
+  seeded = true;
   for (const name of ['Main', 'Private', 'URLs']) {
-    await sync.localChange('folder', crypto.randomUUID(), { name, updated_at: Date.now() });
+    await sync.localChange('folder', 'default-' + name.toLowerCase(), { name, updated_at: Date.now() });
   }
   await refreshData();
+}
+
+// Repair: folders with the same name (case-insensitive) are merged into one survivor.
+// Notes move to the survivor first; the extra folder is then removed (emptied tombstone,
+// so it does not clutter the bin). Nothing with content is ever deleted.
+async function repairDuplicateFolders() {
+  const groups = new Map();
+  for (const f of folders.values()) {
+    const key = f.name.trim().toLowerCase();
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  }
+  let changed = false;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((x, y) => (String(y.id).startsWith('default-') - String(x.id).startsWith('default-')) || (x.updated_at - y.updated_at) || (x.id < y.id ? -1 : 1));
+    const [keep, ...extras] = list;
+    const extraIds = new Set(extras.map((f) => f.id));
+    for (const n of notes.values()) {
+      if (extraIds.has(n.folder_id)) await sync.localChange('note', n.id, { ...n, folder_id: keep.id });
+    }
+    for (const f of extras) await sync.localChange('folder', f.id, { name: '' }, true);
+    changed = true;
+  }
+  if (changed) await refreshData();
 }
 
 function renderHome() {
@@ -793,6 +850,7 @@ async function enterWorkspace() {
   await refreshData();
   await sync.pull().catch(() => {});
   await refreshData();
+  if (sync.pulledOnce) await repairDuplicateFolders();
   // Resume working state synced from any device.
   const [openId, folderId, theme] = await Promise.all([
     sync.getState('openNoteId'), sync.getState('selectedFolderId'), sync.getState('theme'),
